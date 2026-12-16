@@ -56,7 +56,6 @@ async def settings():
         chat_requests_per_minute=1000,
         groq_api_key=None,
         gemini_api_key=None,
-        openai_api_key=None,
     )
 
 

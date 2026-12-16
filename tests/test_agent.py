@@ -199,9 +199,9 @@ async def test_total_failure_gets_an_honest_answer(llm_agent, person):
 
 def test_planner_order_follows_the_configured_keys(settings):
     assert build_planner(settings).name == "rules"
-    with_keys = settings.model_copy(update={"openai_api_key": "b", "groq_api_key": "a"})
+    with_keys = settings.model_copy(update={"gemini_api_key": "b", "groq_api_key": "a"})
     names = build_planner(with_keys).name.split(" > ")
-    assert [name.split(":")[0] for name in names] == ["groq", "openai", "rules"]
+    assert [name.split(":")[0] for name in names] == ["groq", "gemini", "rules"]
 
 
 # ------------------------------------------------------------------ conversations

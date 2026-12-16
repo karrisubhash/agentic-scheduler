@@ -211,7 +211,6 @@ def build_planner(settings: Settings) -> Planner:
         ("custom", settings.llm_base_url, settings.llm_api_key or "none", settings.llm_model),
         ("groq", "https://api.groq.com/openai/v1", settings.groq_api_key, settings.groq_model),
         ("gemini", gemini_url, settings.gemini_api_key, settings.gemini_model),
-        ("openai", "https://api.openai.com/v1", settings.openai_api_key, settings.openai_model),
     ]
     planners: list[Planner] = [
         LLMPlanner(provider=name, base_url=base_url, api_key=api_key, model=model, settings=settings)

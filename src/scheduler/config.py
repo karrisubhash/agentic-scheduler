@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     agent_max_steps: int = 8
     agent_history_messages: int = 24
     llm_timeout_seconds: float = 30.0
-    # Any OpenAI-compatible endpoint. Tried first, then Groq, Gemini and OpenAI when their keys are set.
+    # Any OpenAI-compatible endpoint. Tried first, then Groq and Gemini when their keys are set.
     llm_base_url: str | None = None
     llm_api_key: str | None = None
     llm_model: str | None = None
@@ -44,8 +44,6 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
-    openai_api_key: str | None = None
-    openai_model: str = "gpt-4.1-mini"
 
     @field_validator("database_url", "readonly_database_url")
     @classmethod

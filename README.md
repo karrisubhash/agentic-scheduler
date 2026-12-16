@@ -41,7 +41,7 @@ docker compose up --build
 
 If those ports are taken, set `API_PORT` and `MCP_PORT`.
 
-**Use a real LLM.** Without a key, the agent uses an offline planner that understands plainly worded requests only. For free-form language, copy `.env.example` to `.env` and set one of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY`, or point `LLM_BASE_URL` at any OpenAI-compatible server. If several are set, the agent falls back from one to the next, and to the offline planner last.
+**Use a real LLM.** Without a key, the agent uses an offline planner that understands plainly worded requests only. For free-form language, copy `.env.example` to `.env` and set `GROQ_API_KEY` or `GEMINI_API_KEY`, or point `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` at any OpenAI-compatible server. If several are set, the agent falls back from one to the next, and to the offline planner last.
 
 **Talk to the agent over HTTP:**
 
