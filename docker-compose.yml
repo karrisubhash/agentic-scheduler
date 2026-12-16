@@ -1,0 +1,79 @@
+# docker compose up --build
+#   http://localhost:8000      web page, REST API (/docs) and agent
+#   http://localhost:8001/mcp  MCP server
+# Every value has a default, so no .env file is needed to try it. See .env.example for the options.
+
+x-app: &app
+  build: .
+  image: agentic-scheduler
+  environment: &env
+    DATABASE_URL: postgresql://scheduler:${DB_PASSWORD:-scheduler}@db:5432/scheduler
+    READONLY_DATABASE_URL: postgresql://scheduler_readonly:${DB_READONLY_PASSWORD:-readonly}@db:5432/scheduler
+    DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Kolkata}
+    API_KEY: ${API_KEY:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-scheduler}
+      POSTGRES_DB: scheduler
+      READONLY_PASSWORD: ${DB_READONLY_PASSWORD:-readonly}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scheduler -d scheduler"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m scheduler.seed"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  mcp-server:
+    <<: *app
+    command: python -m scheduler.mcp_server --host 0.0.0.0 --port 8001
+    environment:
+      <<: *env
+      MCP_ALLOWED_HOSTS: "localhost:*,127.0.0.1:*,mcp-server:*"
+    ports:
+      - "${MCP_PORT:-8001}:8001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck: &health
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8001/healthz', timeout=3)"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  agent:
+    <<: *app
+    command: uvicorn scheduler.api:create_app --factory --host 0.0.0.0 --port 8000
+    environment:
+      <<: *env
+      MCP_URL: http://mcp-server:8001/mcp
+      # Optional. Without any of these the agent uses its offline rule planner.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+    restart: unless-stopped
+
+volumes:
+  db-data:

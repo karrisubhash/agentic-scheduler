@@ -1,0 +1,17 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repository.
+# One free web service with the API, the agent and the MCP server. It needs a PostgreSQL URL from
+# any provider; the database user must be allowed to create the btree_gist extension.
+services:
+  - type: web
+    name: agentic-scheduler
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
