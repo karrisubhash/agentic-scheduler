@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     chat_requests_per_minute: int = 30
     mcp_url: str = "http://localhost:8001/mcp"  # where the agent finds the MCP server
     mcp_allowed_hosts: str = "localhost:*,127.0.0.1:*"  # Host headers the MCP server accepts
+    # What the web page tells people to connect to, when the MCP server is a separate service.
+    mcp_public_url: str | None = None
 
     # --- Agent --------------------------------------------------------------
     agent_max_steps: int = 8

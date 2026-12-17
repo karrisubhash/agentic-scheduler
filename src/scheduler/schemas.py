@@ -115,6 +115,16 @@ class ChatResponse(BaseModel):
     steps: list[StepOut]
 
 
+class ServiceInfo(BaseModel):
+    """What a client needs to know to show times correctly and to connect."""
+
+    timezone: str
+    workday_start_hour: int
+    workday_end_hour: int
+    planners: list[str] = Field(description="Tried in this order. 'rules' is the offline planner.")
+    mcp_url: str | None = Field(description="May be relative to this server. Null when it is not known.")
+
+
 class ConversationOut(BaseModel):
     id: UUID
     user_email: str

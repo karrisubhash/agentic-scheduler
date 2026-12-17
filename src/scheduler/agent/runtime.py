@@ -29,6 +29,10 @@ class AgentRuntime:
         self._planner = planner
         self._settings = settings
 
+    @property
+    def planner_name(self) -> str:
+        return self._planner.name
+
     async def chat(self, request: ChatRequest) -> ChatResponse:
         conversation = await self._memory.begin_turn(
             request.conversation_id, request.user_email, request.mode

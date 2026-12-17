@@ -4,168 +4,129 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic Scheduler</title>
-<link rel="icon" href="data:,">
-<style>
-  :root {
-    color-scheme: light dark;
-    --bg: light-dark(#f6f7f9, #14171c); --panel: light-dark(#fff, #1d2128); --text: light-dark(#1b1f26, #e6e9ee);
-    --muted: light-dark(#5b6472, #9aa4b2); --line: light-dark(#dde1e7, #313743); --accent: light-dark(#0b5cad, #7db7f5);
-    --error: light-dark(#b3261e, #f2938c);
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
-  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 20px; grid-template-columns: 3fr 2fr; }
-  header { grid-column: 1 / -1; }
-  h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0 0 12px; }
-  p { margin: 4px 0; } .muted { color: var(--muted); font-size: 13px; } a { color: var(--accent); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-  .settings { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; align-items: end; }
-  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-  input, select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
-  button { cursor: pointer; } button.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: wait; }
-  #log { min-height: 260px; max-height: 60vh; overflow-y: auto; display: grid; gap: 12px; align-content: start; margin-bottom: 12px; }
-  .you { justify-self: end; background: var(--bg); border-radius: 10px; padding: 8px 12px; max-width: 85%; }
-  .agent { max-width: 95%; min-width: 0; } .error { color: var(--error); }
-  details { margin-top: 4px; font-size: 13px; color: var(--muted); }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 8px; font-size: 12px; }
-  form { display: flex; gap: 8px; } form input { flex: 1; min-width: 0; }
-  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .examples button { font-size: 13px; padding: 4px 10px; }
-  ul { list-style: none; margin: 0; padding: 0; } li { padding: 10px 0; border-top: 1px solid var(--line); } li:first-child { border: 0; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
-</style>
+<meta name="description" content="Book, move and cancel appointments on a calendar or by asking an assistant.">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<script src="/static/theme.js"></script>
+<link rel="preload" href="/static/fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Agentic Scheduler</h1>
-    <p class="muted">One scheduling service with three ways in: this agent, the <a href="/docs">REST API</a>, and an MCP server.</p>
-  </header>
 
-  <section>
-    <div class="settings">
-      <label>You are <input id="email" type="email" value="demo@example.com"></label>
-      <label>Mode <select id="mode"><option value="read_write">Can change things</option><option value="read_only">Read-only</option></select></label>
-      <button id="reset" type="button">New conversation</button>
+<!-- Icons on a 20 x 20 grid, used with <svg class="icon"><use href="#i-name"/></svg> -->
+<svg hidden>
+  <symbol id="i-left" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13a6.5 6.5 0 000-13z" fill="currentColor"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v2.5a5 5 0 01-10 0zM10 14.5v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 20 20"><path d="M3.5 5.5h13v11h-13zM3.5 9h13M7 3v4M13 3v4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 20 20"><path d="M3.5 4.5h13v9h-7l-3.5 3v-3H3.5z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7.5 7.5h9v9h-9zM12.5 7.5v-4h-9v9h4"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><img src="/static/logo.svg" alt="" width="26" height="26"><h1>Agentic Scheduler</h1></div>
+  <div class="top-tools">
+    <div class="acting">
+      <label for="me">Acting as</label>
+      <div id="me-picker"></div>
     </div>
-    <div id="log" aria-live="polite"></div>
-    <form id="form">
-      <input id="message" placeholder="Ask in plain language" aria-label="Message" maxlength="2000" required>
-      <button class="primary" id="send">Send</button>
-    </form>
-    <div class="examples" id="examples"></div>
+    <button class="button quiet" id="connect-open" type="button" aria-label="Connect another client"><svg class="icon"><use href="#i-plug"/></svg><span>Connect</span></button>
+    <button class="button quiet square" id="theme" type="button" aria-label="Switch between light and dark"><svg class="icon"><use href="#i-theme"/></svg></button>
+  </div>
+</header>
+
+<main class="work" id="work" data-tab="calendar">
+  <section class="calendar" aria-labelledby="period">
+    <div class="bar">
+      <div class="bar-group">
+        <h2 class="period" id="period" aria-live="polite"></h2>
+        <div class="stepper">
+          <button class="button square" id="previous" type="button" aria-label="Earlier"><svg class="icon"><use href="#i-left"/></svg></button>
+          <button class="button" id="today" type="button">Today</button>
+          <button class="button square" id="next" type="button" aria-label="Later"><svg class="icon"><use href="#i-right"/></svg></button>
+        </div>
+      </div>
+      <div class="bar-group">
+        <div class="segments" id="views" role="group" aria-label="View">
+          <button type="button" data-value="week">Week</button>
+          <button type="button" data-value="day">Day</button>
+          <button type="button" data-value="agenda">Agenda</button>
+        </div>
+        <button class="button primary" id="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>New appointment</button>
+      </div>
+    </div>
+    <div class="bar minor">
+      <div class="bar-group">
+        <label for="show">Calendar of</label>
+        <div id="show-picker"></div>
+        <label class="check"><input type="checkbox" id="cancelled">Show cancelled</label>
+      </div>
+      <ul class="legend" aria-label="Colours">
+        <li><i class="swatch organizer"></i>You organize</li>
+        <li><i class="swatch attendee"></i>You attend</li>
+        <li><i class="swatch other"></i>Others</li>
+      </ul>
+    </div>
+    <div class="notice" id="notice" role="status" hidden></div>
+    <div class="view" id="view" tabindex="-1"></div>
   </section>
 
-  <section>
-    <h2>Upcoming appointments</h2>
-    <ul id="list"></ul>
-  </section>
+  <aside class="side" id="side">
+    <section class="assistant" id="assistant" aria-label="Assistant">
+      <div class="side-head">
+        <h2>Assistant</h2>
+        <button class="button quiet" id="reset" type="button">New conversation</button>
+      </div>
+      <p class="hint planner" id="planner"></p>
+      <div class="log" id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+      <form class="composer" id="composer">
+        <label class="sr" for="message">Message to the assistant</label>
+        <textarea id="message" rows="1" maxlength="2000" placeholder="Book a call with Priya tomorrow at 3pm"></textarea>
+        <div class="composer-foot">
+          <div class="segments small" id="modes" role="group" aria-label="What the assistant may do">
+            <button type="button" data-value="read_write">Can make changes</button>
+            <button type="button" data-value="read_only">Read-only</button>
+          </div>
+          <button class="button primary square" id="send" type="submit" aria-label="Send"><svg class="icon"><use href="#i-send"/></svg></button>
+        </div>
+      </form>
+    </section>
+    <section class="details" id="details" aria-label="Appointment" tabindex="-1" hidden></section>
+  </aside>
 </main>
 
-<script>
-const $ = id => document.getElementById(id);
-const examples = [
-  "What do I have tomorrow?",
-  "When are Priya and Rahul free tomorrow for 45 minutes?",
-  "Book a design review with Priya tomorrow at 12pm",
-  "Move it to 3pm",
-  "Add rahul@example.com to it",
-  "How many appointments do I have?",
-  "Cancel it",
-];
-let conversationId = null;
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <button type="button" data-value="calendar"><svg class="icon"><use href="#i-calendar"/></svg>Calendar</button>
+  <button type="button" data-value="assistant"><svg class="icon"><use href="#i-chat"/></svg>Assistant</button>
+</nav>
 
-// Text is always set with textContent, so appointment titles cannot inject markup.
-function add(parent, tag, text, className) {
-  const element = document.createElement(tag);
-  if (text != null) element.textContent = text;
-  if (className) element.className = className;
-  parent.append(element);
-  return element;
-}
+<dialog class="dialog wide" id="booking" aria-labelledby="booking-title"></dialog>
 
-async function request(path, options) {
-  const response = await fetch(path, options);
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message ?? `Request failed (${response.status})`);
-  return body;
-}
+<dialog class="dialog" id="connect" aria-labelledby="connect-title">
+  <div class="dialog-head">
+    <h2 id="connect-title">Connect another client</h2>
+    <form method="dialog"><button class="button quiet square" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></form>
+  </div>
+  <p>This page, the REST API and the MCP server share one calendar and one set of rules. Each appointment's history shows which of them made a change.</p>
+  <div id="connect-body"></div>
+</dialog>
 
-function showSteps(parent, steps) {
-  const calls = steps.filter(step => step.tool_name);
-  if (!calls.length) return;
-  const details = add(parent, "details");
-  add(details, "summary", `${calls.length} tool ${calls.length === 1 ? "call" : "calls"} by ${calls[0].planner}`);
-  for (const step of calls) {
-    const outcome = step.kind === "blocked" ? "blocked" : step.is_error ? "error" : "ok";
-    add(details, "div", `${step.step}. ${step.tool_name}: ${outcome}, ${step.duration_ms} ms`);
-    if (step.reasoning) add(details, "div", step.reasoning);
-    add(details, "pre", `${JSON.stringify(step.arguments)}\n→ ${step.result}`);
-  }
-}
+<dialog class="dialog" id="key" aria-labelledby="key-title">
+  <form method="dialog">
+    <div class="dialog-head"><h2 id="key-title">API key needed</h2></div>
+    <p>This server is protected. Enter its API key to continue. The key stays in this tab and is forgotten when you close it.</p>
+    <p class="problem" id="key-problem" hidden>That key was not accepted. Check it and try again.</p>
+    <label class="field">API key<input type="password" id="key-value" autocomplete="off" required></label>
+    <div class="actions"><button class="button primary">Continue</button></div>
+  </form>
+</dialog>
 
-async function refresh() {
-  const query = new URLSearchParams({ starts_from: new Date().toISOString(), limit: 20 });
-  const list = $("list");
-  try {
-    const appointments = await request(`/api/v1/appointments?${query}`);
-    list.replaceChildren();
-    if (!appointments.length) add(list, "li", "Nothing is booked yet.", "muted");
-    for (const item of appointments) {
-      const row = add(list, "li");
-      add(row, "strong", item.title);
-      const when = new Date(item.starts_at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-      add(row, "div", `${when}, ${item.duration_minutes} min`);
-      add(row, "div", item.members.map(member => member.name).join(", "), "muted");
-    }
-  } catch (error) {
-    list.replaceChildren();
-    add(list, "li", `Could not load appointments. ${error.message}`, "error");
-  }
-}
-
-async function send(message) {
-  add($("log"), "div", message, "you");
-  const reply = add($("log"), "div", "Working on it…", "agent muted");
-  reply.scrollIntoView({ block: "nearest" });
-  $("send").disabled = true;
-  try {
-    const body = { message, user_email: $("email").value, conversation_id: conversationId };
-    if (!conversationId) body.mode = $("mode").value;
-    const result = await request("/api/v1/agent/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    });
-    conversationId = result.conversation_id;
-    reply.className = "agent";
-    reply.textContent = result.reply;
-    showSteps(reply, result.steps);
-  } catch (error) {
-    reply.className = "agent error";
-    reply.textContent = error.message;
-  }
-  $("send").disabled = false;
-  reply.scrollIntoView({ block: "nearest" });
-  refresh();
-}
-
-function reset() {
-  conversationId = null;
-  $("log").replaceChildren();
-  add($("log"), "p", "Try an example below, in order, to see the agent remember what \"it\" means.", "muted");
-}
-
-$("form").addEventListener("submit", event => {
-  event.preventDefault();
-  const message = $("message").value.trim();
-  if (message) send(message);
-  $("message").value = "";
-});
-$("reset").addEventListener("click", reset);
-$("mode").addEventListener("change", reset);
-$("email").addEventListener("change", reset);
-for (const text of examples) add($("examples"), "button", text).addEventListener("click", () => send(text));
-reset();
-refresh();
-</script>
+<div class="toasts" id="toasts" role="status"></div>
+<noscript><p class="notice">This page needs JavaScript. The REST API is documented at <a href="/docs">/docs</a>.</p></noscript>
 </body>
 </html>

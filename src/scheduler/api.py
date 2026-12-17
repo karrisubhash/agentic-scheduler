@@ -5,17 +5,19 @@ Two ways to run it:
 - scheduler.api:create_combined  the same plus the MCP server at /mcp, for hosts that expose one port
 """
 
+import mimetypes
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from scheduler.agent.memory import Memory
 from scheduler.agent.planner import Planner, build_planner
@@ -39,13 +41,35 @@ from scheduler.schemas import (
     Email,
     PersonOut,
     RescheduleRequest,
+    ServiceInfo,
     Slot,
     StepOut,
 )
 from scheduler.service import Caller, SchedulingService
 
-PAGE = Path(__file__).parent / "static" / "index.html"
+STATIC = Path(__file__).parent / "static"
 REST = Caller("rest")
+# The page loads nothing from other sites and has no inline scripts, so the browser can refuse both.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Cache-Control": "no-cache",
+}
+# Python takes these from the operating system, which differs between machines and containers.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("font/woff2", ".woff2")
+
+
+class PageFiles(StaticFiles):
+    """Browsers check for a new version each time, so a deployment never mixes old and new scripts."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def appointment_routes(service: SchedulingService) -> APIRouter:
@@ -189,10 +213,22 @@ def build_app(settings: Settings, *, include_mcp: bool, planner: Planner | None 
         await db.ping()
         return {"status": "ok"}
 
+    @app.get("/api/v1/info", tags=["service"])
+    async def info() -> ServiceInfo:
+        """Timezone, working hours, planners and the MCP address. The web page reads this first."""
+        return ServiceInfo(
+            timezone=settings.default_timezone,
+            workday_start_hour=settings.workday_start_hour,
+            workday_end_hour=settings.workday_end_hour,
+            planners=runtime.planner_name.split(" > "),
+            mcp_url="/mcp" if include_mcp else settings.mcp_public_url,
+        )
+
     @app.get("/", include_in_schema=False)
     async def page() -> FileResponse:
-        return FileResponse(PAGE)
+        return FileResponse(STATIC / "index.html", headers=PAGE_HEADERS)
 
+    app.mount("/static", PageFiles(directory=STATIC))
     if mcp_app:
         app.mount("/", mcp_app)  # last, so the routes above win; the MCP app itself only serves /mcp
     return app

@@ -58,6 +58,7 @@ services:
     environment:
       <<: *env
       MCP_URL: http://mcp-server:8001/mcp
+      MCP_PUBLIC_URL: http://localhost:${MCP_PORT:-8001}/mcp
       # Optional. Without any of these the agent uses its offline rule planner.
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

@@ -182,7 +182,10 @@ class RulePlanner:
             return self._call("list_appointments", arguments, "The user wants to see their appointments.")
         if not listed.data:
             return self._answer("You have no appointments in that period.")
-        return self._answer("You have: " + "; ".join(_describe(item) for item in listed.data) + ".")
+        if len(listed.data) == 1:
+            return self._answer(f"You have {_describe(listed.data[0])}.")
+        lines = "".join(f"\n- {_describe(item)}" for item in listed.data)
+        return self._answer(f"You have {len(listed.data)} appointments:{lines}")
 
     def _free(self, turn: Turn, request: Request, results: list[Result]) -> Decision:
         found = _find(results, "find_free_slots")
@@ -198,8 +201,7 @@ class RulePlanner:
             return self._call("find_free_slots", arguments, "I need times when everyone is free.")
         if not found.data:
             return self._answer("There is no time in that period when everyone is free.")
-        times = ", ".join(_when(slot["starts_at"]) for slot in found.data[:5])
-        return self._answer(f"Everyone is free at: {times}.")
+        return self._answer(f"Everyone is free {_times([slot['starts_at'] for slot in found.data[:5]])}.")
 
     def _count(self, turn: Turn, request: Request, results: list[Result]) -> Decision:
         counted = _find(results, "query_database")
@@ -240,9 +242,8 @@ class RulePlanner:
         message = failure.data["message"]
         suggestions = failure.data.get("details", {}).get("suggested_starts") or []
         if failure.data["code"] == "schedule_conflict" and suggestions:
-            times = ", ".join(_when(start) for start in suggestions)
             # Keep what we know, so that "11am" is enough as a reply.
-            question = f"{message} Free alternatives: {times}. Which one should I use?"
+            question = f"{message} Everyone is free {_times(suggestions)}. Which time should I use?"
             return self._ask(question, request | {"time": None})
         return self._answer(message)
 
@@ -398,6 +399,19 @@ def _combine(day: str, clock: str, now: datetime) -> str:
 def _when(value: str) -> str:
     moment = datetime.fromisoformat(value)
     return f"{moment:%a} {moment.day} {moment:%b}, {moment.hour % 12 or 12}:{moment:%M %p}"
+
+
+def _times(values: list[str]) -> str:
+    """Several times, with each day named once: "on Fri 18 Dec at 9:00 AM or 9:15 AM"."""
+    days: dict[str, list[str]] = {}
+    for value in values:
+        day, clock = _when(value).split(", ")
+        days.setdefault(day, []).append(clock)
+    parts = []
+    for day, clocks in days.items():
+        listed = " or ".join(filter(None, [", ".join(clocks[:-1]), clocks[-1]]))
+        parts.append(f"on {day} at {listed}")
+    return ", ".join(parts)
 
 
 def _describe(appointment: dict[str, Any]) -> str:
