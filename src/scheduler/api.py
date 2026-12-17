@@ -7,7 +7,7 @@ Two ways to run it:
 
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -103,9 +103,13 @@ def appointment_routes(service: SchedulingService) -> APIRouter:
         date_from: date,
         date_to: date,
         duration_minutes: Duration = 30,
+        earliest_time: time | None = None,
+        latest_time: time | None = None,
     ) -> list[Slot]:
-        """The ten earliest times in working hours when everyone listed is free."""
-        return await service.find_free_slots(email, date_from, date_to, duration_minutes)
+        """The ten earliest times when everyone listed is free, in working hours unless a window is given."""
+        return await service.find_free_slots(
+            email, date_from, date_to, duration_minutes, earliest=earliest_time, latest=latest_time
+        )
 
     @router.get("/people")
     async def find_people(q: Annotated[str, Query(min_length=1, max_length=100)]) -> list[PersonOut]:

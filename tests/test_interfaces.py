@@ -104,6 +104,16 @@ async def test_api_key_protects_everything_but_the_public_pages(settings):
             assert (await client.get("/api/v1/appointments", headers=headers)).status_code == 200
 
 
+async def test_rest_availability_accepts_a_time_window(http, person, at):
+    someone = person()
+    await http.post("/api/v1/appointments", json=booking(someone, at(15), duration_minutes=60))
+    day = at(0).date().isoformat()
+    params = {"email": someone, "date_from": day, "date_to": day, "duration_minutes": 60}
+    window = {"earliest_time": "14:00", "latest_time": "18:00"}
+    response = await http.get("/api/v1/availability", params=params | window)
+    assert [slot["starts_at"][11:16] for slot in response.json()][:2] == ["14:00", "16:00"]
+
+
 # ------------------------------------------------------------------ MCP
 
 

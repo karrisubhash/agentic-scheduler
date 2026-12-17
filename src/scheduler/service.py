@@ -187,10 +187,20 @@ class SchedulingService:
         date_to: date,
         duration_minutes: int,
         *,
+        earliest: time | None = None,
+        latest: time | None = None,
         limit: int = 10,
         ignore: uuid.UUID | None = None,
     ) -> list[Slot]:
-        """Times inside working hours when everyone listed is free. People we don't know count as free."""
+        """Times when everyone listed is free. People we don't know count as free.
+
+        Each day is searched from `earliest` to `latest`, which default to working hours. Only the
+        first `limit` slots are returned, so a caller who cares about the afternoon must ask for it.
+        """
+        earliest = earliest or time(self._settings.workday_start_hour)
+        latest = latest or time(self._settings.workday_end_hour)
+        if latest <= earliest:
+            raise InvalidRequestError("latest_time must be after earliest_time.")
         if date_to < date_from:
             raise InvalidRequestError("date_to is before date_from.")
         if (date_to - date_from).days >= MAX_SEARCH_DAYS:
@@ -218,8 +228,8 @@ class SchedulingService:
         slots: list[Slot] = []
         day = date_from
         while day <= date_to:
-            start = datetime.combine(day, time(self._settings.workday_start_hour), self._tz)
-            day_end = datetime.combine(day, time(self._settings.workday_end_hour), self._tz)
+            start = datetime.combine(day, earliest, self._tz)
+            day_end = datetime.combine(day, latest, self._tz)
             while start + duration <= day_end:
                 end = start + duration
                 clash_end = max(

@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 
@@ -142,6 +142,20 @@ async def test_free_slots_respect_everyone_and_working_hours(book, person, at, s
     slots = await service.find_free_slots([one, two], day, day, 60)
     assert [s.starts_at for s in slots] == [at(17)]
     assert await service.find_free_slots([one, two], day, day, 120) == []
+
+
+async def test_free_slots_can_be_searched_in_a_part_of_the_day(book, person, at, service):
+    someone = person()
+    day = at(0).date()
+    await book(someone, start=at(15), minutes=60)
+    around_3pm = await service.find_free_slots(
+        [someone], day, day, 45, earliest=time(14), latest=time(17), limit=3
+    )
+    # 14:00 and 14:15 end by 15:00; anything later clashes until 16:00, when the meeting ends.
+    assert [s.starts_at for s in around_3pm] == [at(14), at(14, 15), at(16)]
+    assert all(at(14) <= s.starts_at and s.ends_at <= at(17) for s in around_3pm)
+    with pytest.raises(InvalidRequestError):
+        await service.find_free_slots([someone], day, day, 30, earliest=time(17), latest=time(9))
 
 
 async def test_free_slots_never_include_the_past(person, settings, service):

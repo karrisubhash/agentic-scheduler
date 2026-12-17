@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from datetime import time as dt_time
 from typing import Annotated, Any
 
 import uvicorn
@@ -169,9 +170,23 @@ def build_mcp_server(service: SchedulingService, db: Database, settings: Setting
         date_from: Annotated[date, Field(description="First day to search, YYYY-MM-DD")],
         date_to: Annotated[date, Field(description="Last day to search, YYYY-MM-DD")],
         duration_minutes: Duration = 30,
+        earliest_time: Annotated[
+            dt_time | None, Field(description="Start looking at this time of day, HH:MM. Default 09:00")
+        ] = None,
+        latest_time: Annotated[
+            dt_time | None, Field(description="Stop looking at this time of day, HH:MM. Default 18:00")
+        ] = None,
     ) -> list[Slot]:
-        """Find times in working hours when everyone listed is free. Returns the 10 earliest."""
-        return await service.find_free_slots(member_emails, date_from, date_to, duration_minutes)
+        """Find times when everyone listed is free. Returns only the 10 earliest in the window, so to
+        check a part of the day, such as around 3 PM, set earliest_time and latest_time around it."""
+        return await service.find_free_slots(
+            member_emails,
+            date_from,
+            date_to,
+            duration_minutes,
+            earliest=earliest_time,
+            latest=latest_time,
+        )
 
     @server.tool(annotations=READS)
     @_reports_errors
