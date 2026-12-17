@@ -2,4 +2,4 @@
 try {
   const saved = localStorage.getItem("theme");
   if (saved) document.documentElement.dataset.theme = saved;
-} catch { /* storage is blocked: follow the system setting */ }
+} catch { /* storage is blocked: the page stays white */ }

@@ -154,9 +154,7 @@ function connectTheToolbar() {
   $("cancelled").addEventListener("change", load);
   $("theme").addEventListener("click", () => {
     const root = document.documentElement;
-    const dark = getComputedStyle(root).colorScheme === "dark"
-      || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-    root.dataset.theme = dark ? "light" : "dark";
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; // white until the user chooses dark
     try { localStorage.setItem("theme", root.dataset.theme); } catch { /* not remembered */ }
   });
 
