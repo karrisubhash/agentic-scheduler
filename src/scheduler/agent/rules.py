@@ -78,7 +78,7 @@ class RulePlanner:
         request = understand(text, turn.state.get("pending") or {}, turn.now)
         intent = request.get("intent")
         if intent is None:
-            return self._answer(HELP)
+            return Decision(self.name, answer=HELP, state={"pending": None}, understood=False)
         if intent in WRITES and turn.read_only:
             return self._answer("This conversation is read-only, so I can't change any appointments.")
         failure = next((result for result in results if result.failed), None)

@@ -4,7 +4,7 @@ An appointment scheduling service with two interfaces, a REST API and an MCP ser
 
 **Live copy:** [web page](https://agentic-scheduler-mhnp.onrender.com) · [REST API docs](https://agentic-scheduler-mhnp.onrender.com/docs) · MCP server at `https://agentic-scheduler-mhnp.onrender.com/mcp`
 
-The live copy sleeps when idle, so the first request can take about a minute. It runs without an LLM key and uses the offline planner described below, so word requests plainly or click the examples on the page.
+The live copy sleeps when idle, so the first request can take about a minute. The agent uses an LLM (three models on a free Groq key, tried in turn). That key allows only a few requests a minute and a hundred a day per model. When all of them are used up, the agent falls back to the offline planner described below, says so, and understands plainly worded requests only.
 
 You can book, reschedule and cancel appointments and manage their members through any of the three. All of them use the same service layer and the same PostgreSQL rules, so they cannot disagree.
 
@@ -45,7 +45,7 @@ docker compose up --build
 
 If those ports are taken, set `API_PORT` and `MCP_PORT`.
 
-**Use a real LLM.** Without a key, the agent uses an offline planner that understands plainly worded requests only. For free-form language, copy `.env.example` to `.env` and set `GROQ_API_KEY` or `GEMINI_API_KEY`, or point `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` at any OpenAI-compatible server. If several are set, the agent falls back from one to the next, and to the offline planner last.
+**Use a real LLM.** Without a key, the agent uses an offline planner that understands plainly worded requests only. For free-form language, copy `.env.example` to `.env` and set `GROQ_API_KEY` or `GEMINI_API_KEY`, or point `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` at any OpenAI-compatible server. If several are set, the agent falls back from one to the next, and to the offline planner last. `GROQ_MODELS` (comma-separated) chooses the Groq models and their order, because Groq limits each model separately.
 
 **Talk to the agent over HTTP:**
 

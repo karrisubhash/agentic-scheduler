@@ -2,12 +2,14 @@
 
 import json
 import logging
+import re
 import time
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
 from scheduler.agent.memory import Memory
-from scheduler.agent.planner import Planner, PlannerUnavailableError, ToolCall, Turn
+from scheduler.agent.planner import Decision, Planner, PlannerUnavailableError, ToolCall, Turn
 from scheduler.agent.toolbox import Toolbox, ToolResult, open_toolbox
 from scheduler.config import Settings
 from scheduler.models import AgentStep, Conversation
@@ -15,6 +17,7 @@ from scheduler.schemas import ChatRequest, ChatResponse, StepOut
 
 logger = logging.getLogger(__name__)
 
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 MAX_RESULT_CHARS = 8_000  # what one tool result may add to the prompt
 GAVE_UP = "I couldn't finish this in the number of steps I'm allowed. Please try a simpler request."
 NO_PLANNER = "The assistant is not available right now. Please try again in a minute."
@@ -89,7 +92,7 @@ class _TurnRunner:
 
             exchange = [_assistant_message(decision.tool_calls)]
             for call in decision.tool_calls:
-                result = await self._execute(call, decision.planner, decision.reasoning)
+                result = await self._execute(call, decision, self._addresses(messages + exchange))
                 exchange.append({"role": "tool", "tool_call_id": call.id, "content": result})
             # Stored together: a tool call without its result would make the history unusable for an LLM.
             await self._remember(exchange)
@@ -107,7 +110,12 @@ class _TurnRunner:
             now=datetime.now(self._settings.tz),
         )
 
-    async def _execute(self, call: ToolCall, planner: str, shared_reasoning: str | None) -> str:
+    def _addresses(self, messages: list[dict[str, Any]]) -> set[str]:
+        """Email addresses from the user and from tool results. What the model wrote does not count."""
+        sources = [message["content"] for message in messages if message["role"] != "assistant"]
+        return _emails_in([self._conversation.user_email, sources, self._state])
+
+    async def _execute(self, call: ToolCall, decision: Decision, addresses: set[str]) -> str:
         started = time.perf_counter()
         kind = "tool_call"
         if call.name not in self._known:
@@ -116,6 +124,16 @@ class _TurnRunner:
             kind, result = "blocked", _refusal("not_allowed", "This conversation is read-only.")
         elif call.arguments is None:
             result = _refusal("invalid_arguments", "The arguments were not a valid JSON object.")
+        elif _emails_in(call.arguments) - addresses:
+            # Models sometimes misspell an address they were given. That would invite a stranger.
+            kind, result = (
+                "blocked",
+                _refusal(
+                    "unknown_address",
+                    "An email address in this call is not in the conversation. Copy one of these exactly, "
+                    f"look it up with find_people, or ask the user: {', '.join(sorted(addresses))}",
+                ),
+            )
         else:
             result = await self._toolbox.call(call.name, call.arguments)
         self._track_focus(result)
@@ -125,9 +143,9 @@ class _TurnRunner:
             content = content[:MAX_RESULT_CHARS] + "... (shortened)"
         await self._log(
             kind,
-            planner,
+            decision.planner,
             started,
-            reasoning=call.reasoning or shared_reasoning,
+            reasoning=call.reasoning or decision.reasoning,
             tool_name=call.name[:64],
             arguments=call.arguments,
             result=content,
@@ -171,6 +189,18 @@ class _TurnRunner:
             **fields,
         )
         self._steps.append(await self._memory.add_step(step))
+
+
+def _strings_in(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from _strings_in(item)
+
+
+def _emails_in(value: Any) -> set[str]:
+    return {email.lower() for text in _strings_in(value) for email in EMAIL.findall(text)}
 
 
 def _assistant_message(calls: list[ToolCall]) -> dict[str, Any]:

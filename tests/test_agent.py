@@ -10,7 +10,7 @@ import httpx2 as httpx
 import pytest
 
 from scheduler.agent.memory import Memory
-from scheduler.agent.planner import FallbackPlanner, LLMPlanner, build_planner
+from scheduler.agent.planner import BUSY, FallbackPlanner, LLMPlanner, build_planner
 from scheduler.agent.rules import RulePlanner, parse_date, parse_duration, parse_time, understand
 from scheduler.agent.runtime import GAVE_UP, NO_PLANNER, AgentRuntime
 from scheduler.agent.toolbox import ToolboxUnavailableError
@@ -30,6 +30,8 @@ class FakeLLM:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(json.loads(request.content))
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        if isinstance(reply, httpx.Response):
+            return reply
         if isinstance(reply, int):
             return httpx.Response(reply, json={"error": "scripted failure"})
         if isinstance(reply, str):
@@ -98,7 +100,7 @@ async def test_llm_books_through_mcp_and_every_step_is_logged(llm_agent, memory,
     llm = FakeLLM(
         calls(("book_appointment", {"reasoning": "Everything is known.", **booking})), "Booked for 10 AM."
     )
-    response = await llm_agent(llm).chat(ask("Book a review", user))
+    response = await llm_agent(llm).chat(ask(f"Book a review with {guest}", user))
 
     assert response.reply == "Booked for 10 AM."
     step, final = await memory.steps(response.conversation_id)
@@ -130,6 +132,9 @@ async def test_llm_gets_tools_results_and_memory(llm_agent, book, person):
         t["function"] for t in llm.requests[0]["tools"] if t["function"]["name"] == "book_appointment"
     )
     assert tool["parameters"]["required"][0] == "reasoning"
+    assert "title" in tool["parameters"]["properties"]  # a real argument, unlike the generated titles
+    assert "pattern" not in json.dumps(tool)
+    assert "title" not in tool["parameters"]
     last = llm.requests[2]["messages"]
     assert [m["role"] for m in last] == ["system", "user", "assistant", "tool", "assistant", "user"]
     assert "Roadmap" in last[3]["content"]
@@ -168,6 +173,24 @@ async def test_read_only_mode_hides_and_blocks_writes(llm_agent, book, person, s
     assert (await service.get(booked.id)).status == "scheduled"
 
 
+async def test_a_misspelled_address_is_sent_back_to_the_llm(llm_agent, person, at, service):
+    user, guest = person(), person("priya")
+    booking = {"title": "Review", "starts_at": at(10).isoformat(), "organizer_email": user}
+    llm = FakeLLM(
+        calls(("book_appointment", booking | {"member_emails": [guest.replace("priya", "priyaa")]})),
+        calls(("book_appointment", booking | {"member_emails": [guest]})),
+        "Booked.",
+    )
+    response = await llm_agent(llm).chat(ask(f"Book a review with {guest}", user))
+    assert [(step.kind, step.is_error) for step in response.steps] == [
+        ("blocked", True),
+        ("tool_call", False),
+        ("final", False),
+    ]
+    [booked] = await service.list_appointments(member_email=user)
+    assert [member.email for member in booked.members] == [user, guest]
+
+
 async def test_the_loop_stops_at_the_step_limit(llm_agent, person):
     llm = FakeLLM(calls(("find_people", {"query": "nobody"})))
     response = await llm_agent(llm, agent_max_steps=3).chat(ask("Loop", person()))
@@ -191,6 +214,30 @@ async def test_a_failing_provider_falls_back_to_the_next_one(memory, settings, p
     assert (response.reply, response.planner) == ("Hello.", "backup:m")
 
 
+@pytest.mark.parametrize(
+    ("retry_after", "reply"), [("0", "Hello."), ("60", NO_PLANNER), ("soon", NO_PLANNER)]
+)
+async def test_only_a_short_rate_limit_is_waited_out(llm_agent, person, retry_after, reply):
+    limited = httpx.Response(429, headers={"retry-after": retry_after}, json={"error": "rate limit"})
+    response = await llm_agent(FakeLLM(limited, "Hello.")).chat(ask("Hi", person()))
+    assert response.reply == reply
+
+
+async def test_rules_that_cannot_help_after_a_failure_say_why(memory, settings, person):
+    def planner(llm):
+        return LLMPlanner(
+            provider="busy", base_url="http://llm.test", api_key="k", model="m",
+            settings=settings, transport=httpx.MockTransport(llm),
+        )  # fmt: skip
+
+    chain = FallbackPlanner([planner(FakeLLM(429)), RulePlanner()])
+    agent = AgentRuntime(memory, chain, settings)
+    unclear = (await agent.chat(ask("Use 5pm then", person()))).reply
+    assert unclear.startswith(BUSY) and "Book a design review" in unclear
+    clear = (await agent.chat(ask("What do I have?", person()))).reply
+    assert clear == "You have no appointments in that period."  # rules that did understand are not annotated
+
+
 async def test_total_failure_gets_an_honest_answer(llm_agent, person):
     response = await llm_agent(FakeLLM(500)).chat(ask("Hi", person()))
     assert response.reply == NO_PLANNER
@@ -201,7 +248,7 @@ def test_planner_order_follows_the_configured_keys(settings):
     assert build_planner(settings).name == "rules"
     with_keys = settings.model_copy(update={"gemini_api_key": "b", "groq_api_key": "a"})
     names = build_planner(with_keys).name.split(" > ")
-    assert [name.split(":")[0] for name in names] == ["groq", "gemini", "rules"]
+    assert [name.split(":")[0] for name in names] == ["groq", "groq", "groq", "gemini", "rules"]
 
 
 # ------------------------------------------------------------------ conversations

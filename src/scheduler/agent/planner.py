@@ -4,10 +4,11 @@ LLMPlanner talks to any OpenAI-compatible chat API. FallbackPlanner tries severa
 The offline RulePlanner is in rules.py.
 """
 
+import asyncio
 import json
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -55,6 +56,7 @@ class Decision:
     answer: str | None = None
     reasoning: str | None = None
     state: dict[str, Any] = field(default_factory=dict)  # merged into the conversation's state
+    understood: bool = True  # False when the planner could only say that it did not understand
 
 
 class PlannerUnavailableError(Exception):
@@ -85,6 +87,8 @@ Rules:
 - Answer in one to three short sentences, with times in the user's timezone. Do not show ids or raw JSON."""
 
 REASONING = "reasoning"
+BUSY = "The AI model is busy right now, so I'm using my simpler built-in rules, which didn't understand that."
+MAX_RATE_LIMIT_WAIT = 6.0  # seconds; for a longer wait, another model answers sooner
 
 
 class LLMPlanner:
@@ -117,6 +121,9 @@ class LLMPlanner:
         }
         try:
             response = await self._http.post("chat/completions", json=body)
+            if response.status_code == 429 and (wait := _short_wait(response)) is not None:
+                await asyncio.sleep(wait)
+                response = await self._http.post("chat/completions", json=body)
             response.raise_for_status()
             message = response.json()["choices"][0]["message"]
         except httpx.HTTPStatusError as exc:
@@ -148,6 +155,35 @@ class LLMPlanner:
         )
 
 
+def _short_wait(response: httpx.Response) -> float | None:
+    """How long the provider asks us to wait, if that is short enough to be worth it."""
+    try:
+        wait = float(response.headers["retry-after"])
+    except (KeyError, ValueError):
+        return None
+    return wait if 0 <= wait <= MAX_RATE_LIMIT_WAIT else None
+
+
+# Generated titles repeat the field names, and the length and pattern limits are enforced by the server
+# anyway. Sending them with every request would use up much of a free key's tokens per minute.
+DROPPED = {"pattern", "maxLength", "minLength", "maxItems", "format"}
+
+
+def _without_titles(schema: Any) -> Any:
+    """Shrink a tool's JSON schema for the prompt."""
+    if isinstance(schema, list):
+        return [_without_titles(item) for item in schema]
+    if isinstance(schema, dict):
+        # A text value is a generated title; a dict would be a real property that is called "title".
+        kept = {
+            key: value
+            for key, value in schema.items()
+            if not (key == "title" and isinstance(value, str)) and key not in DROPPED
+        }
+        return {key: _without_titles(value) for key, value in kept.items()}
+    return schema
+
+
 def _function_schema(tool: ToolSpec) -> dict[str, Any]:
     """Add a required `reasoning` argument to every tool, so each call comes with its reason.
 
@@ -155,10 +191,11 @@ def _function_schema(tool: ToolSpec) -> dict[str, Any]:
     explanation out of any provider. It is removed again before the tool runs.
     """
     reasoning = {"type": "string", "description": "One sentence: why this call is the right next step"}
+    schema = _without_titles(tool.input_schema)
     parameters = {
-        **tool.input_schema,
-        "properties": {REASONING: reasoning, **tool.input_schema.get("properties", {})},
-        "required": [REASONING, *tool.input_schema.get("required", [])],
+        **schema,
+        "properties": {REASONING: reasoning, **schema.get("properties", {})},
+        "required": [REASONING, *schema.get("required", [])],
     }
     return {
         "type": "function",
@@ -196,9 +233,14 @@ class FallbackPlanner:
         failures = []
         for planner in self._planners:
             try:
-                return await planner.decide(turn)
+                decision = await planner.decide(turn)
             except PlannerUnavailableError as exc:
                 failures.append(str(exc))
+                continue
+            if failures and not decision.understood:
+                # Say why, instead of a help text that sounds like the user did something wrong.
+                return replace(decision, answer=f"{BUSY} {decision.answer}")
+            return decision
         raise PlannerUnavailableError("; ".join(failures))
 
 
@@ -209,7 +251,10 @@ def build_planner(settings: Settings) -> Planner:
     gemini_url = "https://generativelanguage.googleapis.com/v1beta/openai"
     providers = [
         ("custom", settings.llm_base_url, settings.llm_api_key or "none", settings.llm_model),
-        ("groq", "https://api.groq.com/openai/v1", settings.groq_api_key, settings.groq_model),
+        *(
+            ("groq", "https://api.groq.com/openai/v1", settings.groq_api_key, model.strip())
+            for model in settings.groq_models.split(",")
+        ),
         ("gemini", gemini_url, settings.gemini_api_key, settings.gemini_model),
     ]
     planners: list[Planner] = [

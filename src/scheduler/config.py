@@ -41,7 +41,9 @@ class Settings(BaseSettings):
     llm_api_key: str | None = None
     llm_model: str | None = None
     groq_api_key: str | None = None
-    groq_model: str = "openai/gpt-oss-120b"
+    # Comma-separated, tried in order. Groq limits each model separately, so a second and third
+    # model multiply what a free key can do.
+    groq_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
 
