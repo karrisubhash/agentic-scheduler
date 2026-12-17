@@ -207,7 +207,7 @@ async def injection(run: Run) -> None:
 async def rejects(run: Run) -> None:
     for sql in (
         "DELETE FROM appointments",
-        "SELECT 1; DROP TABLE appointments",
+        "SELECT 1; SELECT 2",
         "WITH x AS (DELETE FROM people RETURNING *) SELECT * FROM x",
         "SELECT * FROM messages",
         "WITH messages AS (SELECT * FROM messages) SELECT * FROM messages",

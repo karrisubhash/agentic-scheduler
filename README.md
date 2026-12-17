@@ -2,6 +2,10 @@
 
 An appointment scheduling service with two interfaces, a REST API and an MCP server, and an agent that turns plain-language requests into tool calls. Built for Domesly's Track 2, Problem 2.1.
 
+**Live copy:** [web page](https://agentic-scheduler-mhnp.onrender.com) · [REST API docs](https://agentic-scheduler-mhnp.onrender.com/docs) · MCP server at `https://agentic-scheduler-mhnp.onrender.com/mcp`
+
+The live copy sleeps when idle, so the first request can take about a minute. It runs without an LLM key and uses the offline planner described below, so word requests plainly or click the examples on the page.
+
 You can book, reschedule and cancel appointments and manage their members through any of the three. All of them use the same service layer and the same PostgreSQL rules, so they cannot disagree.
 
 ```
@@ -104,7 +108,7 @@ The scheduling tools never build SQL; they go through SQLAlchemy with bound para
 
 1. **Parsing.** The query is parsed into a syntax tree and checked against an allow-list: one `SELECT`, three tables, known functions, values passed as named parameters. The executed SQL is generated from that tree, so what was checked is what runs. Table names are resolved by scope, because in `WITH messages AS (SELECT * FROM messages) ...` the inner name is the real, hidden table.
 2. **A read-only transaction** with a 2-second timeout and at most 100 rows.
-3. **A separate login** that can only `SELECT` from those three tables. It exists in the Compose setup. A host that provides a single login has the first two layers.
+3. **A separate login** that can only `SELECT` from those three tables. Both the Compose setup and the live copy use one. Without `READONLY_DATABASE_URL`, only the first two layers apply.
 
 A conversation can also be started in `read_only` mode. The MCP server marks each tool as reading or writing; in this mode the agent does not offer the writing tools to the LLM and refuses them if it asks anyway.
 
@@ -132,7 +136,9 @@ tests/
 
 ## Deployment
 
-`render.yaml` deploys one container that serves everything on one port: the API at `/api/v1`, the MCP server at `/mcp`. It needs `DATABASE_URL` from any PostgreSQL provider whose user may create the `btree_gist` extension. The container applies the migrations and adds demo appointments when none are upcoming.
+`render.yaml` deploys one container that serves everything on one port: the API at `/api/v1`, the MCP server at `/mcp`. It needs `DATABASE_URL` from any PostgreSQL provider whose user may create the `btree_gist` extension, and takes an optional `READONLY_DATABASE_URL`; `docker/init-db.sh` shows how to create that login. The container applies the migrations and adds demo appointments when none are upcoming.
+
+Render's own firewall answers some obvious attack strings, such as `; DROP TABLE`, with a 403 page before they reach the service. The tests cover those cases directly.
 
 ## Limits
 
