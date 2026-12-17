@@ -29,6 +29,22 @@ You can book, reschedule and cancel appointments and manage their members throug
  └───────────────────────────────────────────────────────────┘
 ```
 
+## The web page
+
+![Week view with the assistant beside it](docs/calendar.png)
+
+The page at `/` is a calendar with the assistant next to it. It is plain HTML, CSS and JavaScript modules served by the same container: no build step, and nothing loaded from other sites.
+
+- **Calendar.** Week, day and agenda views, always in the service's timezone, whatever the browser's. Solid teal is what you organize, tinted teal what you attend, grey what others do. Drag an appointment to move it (with undo), click an empty time to book it, and look at anyone's calendar.
+- **Who is free.** Booking and moving draw each person's day as a row, with the proposed time across all of them. A clash is marked and the nearest free times are one click away. If someone books that time first, the server's answer appears with its own suggestions, because the database has the last word.
+- **Assistant.** The agent's chat. Answers link to the appointments they mention, offer the likely next step ("Book 9:15 AM", "Move it to 4pm") and fold the tool calls underneath. In read-only mode it cannot change anything.
+- **History.** Each appointment lists what changed, when, and through which interface: this page, the assistant, REST or an MCP client. For changes made by the assistant it can show the steps and reasons behind the change.
+- **Details.** Light and dark themes, a phone layout, use by keyboard, and a prompt for the API key when the server has one. axe-core finds no WCAG 2.2 AA problems on the main screens in either theme.
+
+| Booking, with a clash and the nearest free times | An appointment's history, with the assistant's steps |
+| --- | --- |
+| ![Booking dialog](docs/booking.png) | ![Appointment panel](docs/appointment.png) |
+
 ## Run it
 
 You need Docker. No API key is required.
@@ -39,7 +55,7 @@ docker compose up --build
 
 | What | Where |
 | --- | --- |
-| Web page with the agent's chat and its steps | http://localhost:8000 |
+| Web page: calendar and assistant | http://localhost:8000 |
 | REST API documentation | http://localhost:8000/docs |
 | MCP server (Streamable HTTP) | http://localhost:8001/mcp |
 
@@ -65,7 +81,8 @@ claude mcp add --transport http scheduler http://localhost:8001/mcp
 ## Tests and evaluation
 
 ```bash
-# 120 tests: rules, races, SQL guard, both interfaces, the agent loop. They need a PostgreSQL server.
+# 138 tests: rules, races, SQL guard, both interfaces, the agent loop, the page's files and headers.
+# They need a PostgreSQL server.
 docker run -d --name scheduler-test-db -p 55432:5432 \
   -e POSTGRES_USER=scheduler -e POSTGRES_PASSWORD=scheduler -e POSTGRES_DB=scheduler postgres:16-alpine
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
@@ -121,7 +138,8 @@ src/scheduler/
   service.py        scheduling rules, one transaction per operation
   sqlguard.py       checks and runs free-form queries
   models.py, db.py  tables, connection pools
-  api.py            REST API, chat endpoint, web page
+  api.py            REST API, chat endpoint, serves the web page
+  static/           the web page: index.html, app.css and js/ modules (one per part of the screen)
   mcp_server.py     the same service as MCP tools
   agent/
     runtime.py      the loop
@@ -146,6 +164,7 @@ Render's own firewall answers some obvious attack strings, such as `; DROP TABLE
 - Each person has one set of working hours, 9:00 to 18:00 in one timezone. Free-time suggestions follow them; bookings may be outside them.
 - There are no recurring appointments, invitations by email or calendar sync.
 - The chat rate limit is kept in memory, so each process counts separately.
+- The page has no automated browser tests in the repository. While building it I checked its behaviour with a scripted browser and an accessibility scanner; the tests here cover only the files and headers it is served with.
 
 ## Use of AI
 
