@@ -165,7 +165,3 @@ Render's own firewall answers some obvious attack strings, such as `; DROP TABLE
 - There are no recurring appointments, invitations by email or calendar sync.
 - The chat rate limit is kept in memory, so each process counts separately.
 - The page has no automated browser tests in the repository. While building it I checked its behaviour with a scripted browser and an accessibility scanner; the tests here cover only the files and headers it is served with.
-
-## Use of AI
-
-I built this with Claude Code as a coding assistant, for the design, the code, the tests and this README. The tests and the evaluation above are how the result was checked.
